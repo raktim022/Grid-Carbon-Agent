@@ -1,0 +1,101 @@
+name: Forecast and publish
+
+on:
+  push:
+    branches: [main]
+  schedule:
+    - cron: "17 */6 * * *"
+    - cron: "37 7 * * 0"
+  workflow_dispatch:
+    inputs:
+      operation:
+        description: Forecast pipeline operation
+        type: choice
+        options: [refresh, retrain, publish]
+        default: refresh
+
+concurrency:
+  group: production-forecast
+  cancel-in-progress: false
+
+jobs:
+  build:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    env:
+      OMP_NUM_THREADS: "2"
+      STATE_BRANCH: carbon-state
+      EVENT: ${{ github.event_name }}
+      SCHEDULE: ${{ github.event.schedule }}
+      OPERATION: ${{ inputs.operation }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+      - run: python -m pip install -r requirements.txt
+      - name: Verify before publishing
+        run: |
+          python -m unittest discover -s tests
+          node --check dashboard/dashboard.js
+      - name: Set the state directory
+        run: echo "STATE_PATH=$RUNNER_TEMP/carbon-state" >> "$GITHUB_ENV"
+      - name: Load persistent state
+        shell: bash
+        run: |
+          if git ls-remote --exit-code --heads origin "$STATE_BRANCH"; then
+            git fetch --no-tags origin "refs/heads/$STATE_BRANCH"
+            git worktree add --detach "$STATE_PATH" FETCH_HEAD
+          else
+            status=$?
+            if [[ "$status" != 2 ]]; then exit "$status"; fi
+            mkdir "$STATE_PATH"
+          fi
+      - name: Build dashboard
+        shell: bash
+        run: |
+          state="$STATE_PATH/state.db"
+          if [[ "$OPERATION" == "publish" || ( "$EVENT" == "push" && -f "$state" ) ]]; then
+            python -m carbon.pipeline build --state "$state"
+          elif [[ "$OPERATION" == "retrain" || "$SCHEDULE" == "37 7 * * 0" ]]; then
+            python -m carbon.pipeline refresh --retrain --state "$state"
+          else
+            python -m carbon.pipeline refresh --state "$state"
+          fi
+      - name: Persist state before publishing
+        shell: bash
+        run: |
+          if [[ ! -e "$STATE_PATH/.git" ]]; then
+            tree=$(git mktree </dev/null)
+            root=$(git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" commit-tree "$tree" -m "Initialize forecast state")
+            mv "$STATE_PATH/state.db" "$RUNNER_TEMP/carbon-initial.db"
+            git worktree add --detach "$STATE_PATH" "$root"
+            mv "$RUNNER_TEMP/carbon-initial.db" "$STATE_PATH/state.db"
+          fi
+          git -C "$STATE_PATH" add state.db
+          if ! git -C "$STATE_PATH" diff --cached --quiet; then
+            git -C "$STATE_PATH" -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" commit -m "Update forecast state"
+            git -C "$STATE_PATH" push origin "HEAD:refs/heads/$STATE_BRANCH"
+          fi
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: dist
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4

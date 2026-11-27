@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Half-hourly Great Britain grid carbon-intensity forecast and model performance.">
+  <title>Grid carbon forecast</title>
+  <link rel="stylesheet" href="styles.css">
+  <script src="dashboard.js" defer></script>
+</head>
+<body>
+  <main>
+    <header class="page-header">
+      <div class="header-text">
+        <p class="region">GREAT BRITAIN ELECTRICITY GRID</p>
+        <h1>Grid carbon forecast</h1>
+        <p class="subtitle">Half-hourly carbon intensity for the next 24 hours.</p>
+      </div>
+      <p class="status" id="status" role="status">Loading forecast</p>
+    </header>
+
+    <section class="overview" aria-label="Pipeline status">
+      <div><span>Latest actual, interval end</span><strong id="latest-actual">—</strong></div>
+      <div><span>Last successful refresh</span><strong id="refresh">—</strong></div>
+      <div><span>Missing actuals, last 24h</span><strong id="missing">—</strong></div>
+    </section>
+
+    <section class="panel chart-panel" aria-labelledby="chart-title">
+      <div class="section-header">
+        <div>
+          <h2 id="chart-title">Actuals and forecast</h2>
+          <p id="issued">Times shown in UTC</p>
+        </div>
+        <label class="toggle"><input type="checkbox" id="show-baseline" checked> Show baseline</label>
+      </div>
+      <p class="chart-unit">gCO₂/kWh</p>
+      <div class="chart-wrap">
+        <canvas id="chart" role="img" aria-label="Carbon intensity actuals and the latest forecast. Values are available in the forecast intervals table."></canvas>
+        <div class="tooltip" id="tooltip" aria-hidden="true" hidden></div>
+      </div>
+      <div class="legend" aria-label="Chart series">
+        <span class="actual">Actual</span>
+        <span class="forecast">Forecast</span>
+        <span class="baseline" id="baseline-legend">Same slot last week</span>
+      </div>
+      <details>
+        <summary>View forecast intervals</summary>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th scope="col">Interval start (UTC)</th><th scope="col">Actual</th><th scope="col">Forecast</th><th scope="col">Baseline</th></tr></thead>
+            <tbody id="intervals"></tbody>
+          </table>
+        </div>
+      </details>
+    </section>
+
+    <section class="panel" aria-labelledby="performance-title">
+      <div class="section-header">
+        <div>
+          <h2 id="performance-title">Forecast performance</h2>
+          <p>Mean absolute error in gCO₂/kWh over the last 7 days.</p>
+        </div>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th scope="col">Forecast horizon</th><th scope="col">Forecast MAE</th><th scope="col">Baseline MAE</th><th scope="col">Predictions scored</th></tr></thead>
+          <tbody id="performance"></tbody>
+        </table>
+      </div>
+      <p class="evaluation" id="evaluation"></p>
+    </section>
+
+    <footer>
+      <a href="https://api.carbonintensity.org.uk/">Data from NESO</a>
+      <span aria-hidden="true">·</span>
+      <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>
+    </footer>
+  </main>
+</body>
+</html>
